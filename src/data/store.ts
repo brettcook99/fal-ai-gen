@@ -15,7 +15,7 @@ export type GenerateData = {
   image?: File | string | null;
   video_url?: File | string | null;
   audio_url?: File | string | null;
-  duration: number;
+  duration: number | string;
   voice: string;
   [key: string]: any;
 };
@@ -33,6 +33,7 @@ interface VideoProjectProps {
   generateData: GenerateData;
   exportDialogOpen: boolean;
   endpointId: string;
+  selectedEndpointIds: string[];
 }
 
 interface VideoProjectState extends VideoProjectProps {
@@ -50,6 +51,7 @@ interface VideoProjectState extends VideoProjectProps {
   setGenerateData: (generateData: Partial<GenerateData>) => void;
   setExportDialogOpen: (open: boolean) => void;
   setEndpointId: (endpointId: string) => void;
+  setSelectedEndpointIds: (endpointIds: string[]) => void;
   onGenerate: () => void;
 }
 
@@ -73,6 +75,7 @@ const DEFAULT_PROPS: VideoProjectProps = {
     audio_url: null,
   },
   exportDialogOpen: false,
+  selectedEndpointIds: [AVAILABLE_ENDPOINTS[0].endpointId],
 };
 
 type VideoProjectStore = ReturnType<typeof createVideoProjectStore>;
@@ -80,11 +83,16 @@ type VideoProjectStore = ReturnType<typeof createVideoProjectStore>;
 export const createVideoProjectStore = (
   initProps?: Partial<VideoProjectProps>,
 ) => {
+  const initialEndpointId = initProps?.endpointId ?? DEFAULT_PROPS.endpointId;
+
   return createStore<VideoProjectState>()((set, state) => ({
     ...DEFAULT_PROPS,
     ...initProps,
+    selectedEndpointIds: initProps?.selectedEndpointIds ?? [initialEndpointId],
     projectDialogOpen: initProps?.projectId ? false : true,
     setEndpointId: (endpointId: string) => set({ endpointId }),
+    setSelectedEndpointIds: (selectedEndpointIds: string[]) =>
+      set({ selectedEndpointIds }),
     setProjectId: (projectId: string) => set({ projectId }),
     setProjectDialogOpen: (projectDialogOpen: boolean) =>
       set({ projectDialogOpen }),
@@ -95,7 +103,6 @@ export const createVideoProjectStore = (
     resetGenerateData: () =>
       set({
         generateData: {
-          ...state().generateData,
           prompt: "",
           duration: 30,
           image: null,

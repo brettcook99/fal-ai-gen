@@ -1,5 +1,10 @@
 import { kv } from "@vercel/kv";
 import { customAlphabet } from "nanoid";
+import {
+  isAbsoluteUrl,
+  resolveShareLookupUrl,
+  shareApiUrl,
+} from "./app-config";
 
 export const IS_SHARE_ENABLED = !!process.env.KV_REST_API_TOKEN;
 
@@ -11,6 +16,10 @@ export interface ShareVideoParams {
   createdAt: number;
   width: number;
   height: number;
+}
+
+export interface SharedVideo extends ShareVideoParams {
+  id: string;
 }
 
 const nanoid = customAlphabet("1234567890abcdefghijklmnopqrstuvwxyz", 10);
@@ -35,5 +44,17 @@ export async function shareVideo(params: ShareVideoParams) {
 }
 
 export async function fetchSharedVideo(id: string) {
-  return kv.get<ShareVideoParams>(`share:${id}`);
+  if (isAbsoluteUrl(shareApiUrl)) {
+    const response = await fetch(resolveShareLookupUrl(id), {
+      cache: "no-store",
+    });
+
+    if (!response.ok) {
+      return null;
+    }
+
+    return (await response.json()) as SharedVideo;
+  }
+
+  return kv.get<SharedVideo>(`share:${id}`);
 }

@@ -2,7 +2,7 @@ import { db } from "@/data/db";
 import { queryKeys } from "@/data/queries";
 import type { MediaItem } from "@/data/schema";
 import { useProjectId, useVideoProjectStore } from "@/data/store";
-import { fal } from "@/lib/fal";
+import { fal, findEndpointById } from "@/lib/fal";
 import { cn, resolveMediaUrl, trackIcons } from "@/lib/utils";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { formatDistanceToNow } from "date-fns";
@@ -40,13 +40,14 @@ export function MediaItemRow({
   ...props
 }: MediaItemRowProps) {
   const isDone = data.status === "completed" || data.status === "failed";
+  const canPoll = data.kind === "generated" && Boolean(data.requestId) && !isDone;
   const queryClient = useQueryClient();
   const projectId = useProjectId();
   const { toast } = useToast();
   useQuery({
     queryKey: queryKeys.projectMedia(projectId, data.id),
     queryFn: async () => {
-      if (data.kind === "uploaded") return null;
+      if (data.kind === "uploaded" || !data.requestId) return null;
       const queueStatus = await fal.queue.status(data.endpointId, {
         requestId: data.requestId,
       });
@@ -109,7 +110,7 @@ export function MediaItemRow({
 
       return null;
     },
-    enabled: !isDone && data.kind === "generated",
+    enabled: canPoll,
     refetchInterval: data.mediaType === "video" ? 20000 : 1000,
   });
   const mediaUrl = resolveMediaUrl(data) ?? "";
@@ -237,6 +238,104 @@ type MediaItemsPanelProps = {
   mediaType: string;
 } & HTMLAttributes<HTMLDivElement>;
 
+type MediaBatchGroup = {
+  key: string;
+  batchId?: string;
+  items: MediaItem[];
+};
+
+function groupMediaItemsByBatch(items: MediaItem[]) {
+  const groups: MediaBatchGroup[] = [];
+  const batchGroupIndexes = new Map<string, number>();
+
+  for (const item of items) {
+    if (!item.batchId) {
+      groups.push({
+        key: item.id,
+        items: [item],
+      });
+      continue;
+    }
+
+    const existingIndex = batchGroupIndexes.get(item.batchId);
+
+    if (existingIndex === undefined) {
+      batchGroupIndexes.set(item.batchId, groups.length);
+      groups.push({
+        key: item.batchId,
+        batchId: item.batchId,
+        items: [item],
+      });
+      continue;
+    }
+
+    groups[existingIndex].items.push(item);
+  }
+
+  return groups;
+}
+
+function MediaBatchSection({
+  items,
+  onOpen,
+}: {
+  items: MediaItem[];
+  onOpen: (item: MediaItem) => void;
+}) {
+  const firstItem = items[0];
+  const prompt = firstItem.input?.prompt;
+  const modelLabels = Array.from(
+    new Set(
+      items
+        .map((item) => findEndpointById(item.endpointId)?.label)
+        .filter((label): label is string => Boolean(label)),
+    ),
+  );
+  const adjustedCount = items.filter(
+    (item) =>
+      Array.isArray(item.metadata?.adjustments) &&
+      item.metadata.adjustments.length > 0,
+  ).length;
+  const failedCount = items.filter((item) => item.status === "failed").length;
+
+  return (
+    <div className="border-b border-border last:border-b-0">
+      <div className="flex flex-col gap-2 bg-accent/20 px-4 py-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="secondary">Batch</Badge>
+          <span className="text-sm font-medium text-foreground">
+            {items.length} model{items.length === 1 ? "" : "s"}
+          </span>
+          {adjustedCount > 0 ? (
+            <Badge variant="outline">{adjustedCount} adjusted</Badge>
+          ) : null}
+          {failedCount > 0 ? (
+            <Badge variant="outline" className="text-rose-700">
+              {failedCount} failed
+            </Badge>
+          ) : null}
+          <span className="text-xs text-muted-foreground">
+            {formatDistanceToNow(firstItem.createdAt, { addSuffix: true })}
+          </span>
+        </div>
+        {prompt ? (
+          <p className="line-clamp-2 text-sm text-foreground">{prompt}</p>
+        ) : null}
+        {modelLabels.length > 0 ? (
+          <p className="line-clamp-2 text-xs text-muted-foreground">
+            {modelLabels.join(" • ")}
+          </p>
+        ) : null}
+      </div>
+      <div className="divide-y divide-border">
+        {items.map((item) => (
+          <MediaItemRow key={item.id} data={item} onOpen={onOpen} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function MediaItemPanel({
   className,
   data,
@@ -246,24 +345,27 @@ export function MediaItemPanel({
   const handleOnOpen = (item: MediaItem) => {
     setSelectedMediaId(item.id);
   };
+  const filteredItems = data.filter((media) => {
+    if (mediaType === "all") return true;
+    return media.mediaType === mediaType;
+  });
+  const groupedItems = groupMediaItemsByBatch(filteredItems);
 
   return (
-    <div
-      className={cn(
-        "flex flex-col overflow-hidden divide-y divide-border",
-        className,
+    <div className={cn("flex flex-col overflow-hidden", className)}>
+      {groupedItems.map((group) =>
+        group.batchId && group.items.length > 1 ? (
+          <MediaBatchSection
+            key={group.key}
+            items={group.items}
+            onOpen={handleOnOpen}
+          />
+        ) : (
+          <div key={group.key} className="border-b border-border last:border-b-0">
+            <MediaItemRow data={group.items[0]} onOpen={handleOnOpen} />
+          </div>
+        ),
       )}
-    >
-      {data
-        .filter((media) => {
-          if (mediaType === "all") return true;
-          return media.mediaType === mediaType;
-        })
-        .map((media) => (
-          <Fragment key={media.id}>
-            <MediaItemRow data={media} onOpen={handleOnOpen} />
-          </Fragment>
-        ))}
     </div>
   );
 }

@@ -73,6 +73,36 @@ pnpm dev
 
 Open [http://localhost:3000](http://localhost:3000) to see the application.
 
+## Desktop Build
+
+The repository now includes an Electron wrapper for creating a portable Windows executable.
+
+1. Point desktop builds at your hosted backend so end users do not need their own FAL key:
+
+```bash
+NEXT_PUBLIC_APP_BACKEND_URL="https://your-backend.example.com"
+NEXT_PUBLIC_SHARE_BASE_URL="https://your-backend.example.com"
+NEXT_PUBLIC_CUSTOM_KEY=""
+```
+
+If your hosted backend uses different route paths, you can override them individually with `NEXT_PUBLIC_FAL_PROXY_URL`, `NEXT_PUBLIC_UPLOADTHING_URL`, and `NEXT_PUBLIC_SHARE_API_URL`.
+
+2. Run the desktop shell in development:
+
+```bash
+npm run desktop:dev
+```
+
+3. Build a portable Windows executable:
+
+```bash
+npm run desktop:build
+```
+
+The desktop build command prepares the Next.js standalone server, copies browser assets into the standalone layout, and then packages a portable Windows executable.
+
+The packaged app still requires network access for AI generation, uploads, and sharing. The desktop shell only removes local setup on the target Windows machine.
+
 ## Contributing
 
 We welcome contributions! See our [Contributing Guide](CONTRIBUTING.md) for more information.

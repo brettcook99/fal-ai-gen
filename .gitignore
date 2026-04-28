@@ -15,10 +15,19 @@
 
 # production
 /build
+/dist-electron/
+/dist-electron-rebuild/
+/dist-electron-rebuild-alt/
+/dist-electron-build-2/
+/dist-electron-manual-build/
+/.app_patched_*.asar
 
 # misc
 .DS_Store
 *.pem
+.vscode/
+.ai-step1.log
+.tmp-nodev.txt
 
 # debug
 npm-debug.log*

@@ -1,14 +1,38 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { shouldUseStoredFalKey } from "@/lib/app-config";
 import { Logo } from "./logo";
 import { SettingsIcon } from "lucide-react";
+import { useEffect, useState } from "react";
 
 export default function Header({
   openKeyDialog,
 }: {
   openKeyDialog?: () => void;
 }) {
+  const [isFalKeyMissing, setIsFalKeyMissing] = useState(false);
+
+  useEffect(() => {
+    if (!shouldUseStoredFalKey) {
+      setIsFalKeyMissing(false);
+      return;
+    }
+
+    const syncFalKeyStatus = () => {
+      setIsFalKeyMissing(!window.localStorage.getItem("falKey"));
+    };
+
+    syncFalKeyStatus();
+    window.addEventListener("storage", syncFalKeyStatus);
+    window.addEventListener("focus", syncFalKeyStatus);
+
+    return () => {
+      window.removeEventListener("storage", syncFalKeyStatus);
+      window.removeEventListener("focus", syncFalKeyStatus);
+    };
+  }, []);
+
   return (
     <header className="px-4 py-2 flex justify-between items-center border-b border-border">
       <h1 className="text-lg font-medium">
@@ -29,17 +53,16 @@ export default function Header({
             GitHub
           </a>
         </Button>
-        {process.env.NEXT_PUBLIC_CUSTOM_KEY && openKeyDialog && (
+        {shouldUseStoredFalKey && openKeyDialog && (
           <Button
             variant="ghost"
             size="icon"
             className="relative"
             onClick={openKeyDialog}
           >
-            {typeof localStorage !== "undefined" &&
-              !localStorage?.getItem("falKey") && (
-                <span className="dark:bg-orange-400 bg-orange-600 w-2 h-2 rounded-full absolute top-1 right-1"></span>
-              )}
+            {isFalKeyMissing && (
+              <span className="dark:bg-orange-400 bg-orange-600 w-2 h-2 rounded-full absolute top-1 right-1"></span>
+            )}
             <SettingsIcon className="w-6 h-6" />
           </Button>
         )}

@@ -1,4 +1,8 @@
-import { fal } from "@/lib/fal";
+import {
+  fal,
+  type PreparedEndpointJob,
+  type PreparedEndpointSkip,
+} from "@/lib/fal";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { db } from "./db";
 import { queryKeys } from "./queries";
@@ -28,35 +32,146 @@ export const useProjectCreator = () => {
 
 type JobCreatorParams = {
   projectId: string;
-  endpointId: string;
   mediaType: "video" | "image" | "voiceover" | "music";
-  input: Record<string, any>;
 };
+
+type CreateJobsInput = {
+  jobs: PreparedEndpointJob[];
+  skippedJobs?: PreparedEndpointSkip[];
+};
+
+type CreateJobsResult = {
+  queued: PreparedEndpointJob[];
+  adjusted: PreparedEndpointJob[];
+  failed: {
+    endpointId: string;
+    endpointLabel: string;
+    reason: string;
+  }[];
+};
+
+function getErrorMessage(error: unknown) {
+  if (error instanceof Error) {
+    return error.message;
+  }
+
+  if (typeof error === "string") {
+    return error;
+  }
+
+  return "Unexpected error";
+}
 
 export const useJobCreator = ({
   projectId,
-  endpointId,
   mediaType,
-  input,
 }: JobCreatorParams) => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () =>
-      fal.queue.submit(endpointId, {
-        input,
-      }),
-    onSuccess: async (data) => {
-      await db.media.create({
-        projectId,
-        createdAt: Date.now(),
-        mediaType,
-        kind: "generated",
-        endpointId,
-        requestId: data.request_id,
-        status: "pending",
-        input,
+    mutationFn: async ({
+      jobs,
+      skippedJobs = [],
+    }: CreateJobsInput): Promise<CreateJobsResult> => {
+      const totalJobs = jobs.length + skippedJobs.length;
+      const batchId = totalJobs > 1 ? crypto.randomUUID() : undefined;
+      const createdAt = Date.now();
+      const queued: PreparedEndpointJob[] = [];
+      const adjusted: PreparedEndpointJob[] = [];
+      const failed: CreateJobsResult["failed"] = [];
+
+      const records = skippedJobs.map((job) => {
+        failed.push({
+          endpointId: job.endpointId,
+          endpointLabel: job.endpointLabel,
+          reason: job.reason,
+        });
+
+        return db.media.create({
+          projectId,
+          createdAt,
+          mediaType,
+          kind: "generated",
+          batchId,
+          endpointId: job.endpointId,
+          status: "failed",
+          input: job.input,
+          metadata: {
+            adjustments: job.adjustments,
+            errorMessage: job.reason,
+          },
+        });
       });
 
+      const results = await Promise.allSettled(
+        jobs.map((job) => fal.queue.submit(job.endpointId, { input: job.input })),
+      );
+
+      results.forEach((result, index) => {
+        const job = jobs[index];
+
+        if (result.status === "fulfilled") {
+          queued.push(job);
+
+          if (job.adjustments.length > 0) {
+            adjusted.push(job);
+          }
+
+          records.push(
+            db.media.create({
+              projectId,
+              createdAt,
+              mediaType,
+              kind: "generated",
+              batchId,
+              endpointId: job.endpointId,
+              requestId: result.value.request_id,
+              status: "pending",
+              input: job.input,
+              metadata:
+                job.adjustments.length > 0
+                  ? {
+                      adjustments: job.adjustments,
+                    }
+                  : undefined,
+            }),
+          );
+
+          return;
+        }
+
+        const reason = getErrorMessage(result.reason);
+        failed.push({
+          endpointId: job.endpointId,
+          endpointLabel: job.endpointLabel,
+          reason,
+        });
+        records.push(
+          db.media.create({
+            projectId,
+            createdAt,
+            mediaType,
+            kind: "generated",
+            batchId,
+            endpointId: job.endpointId,
+            status: "failed",
+            input: job.input,
+            metadata: {
+              adjustments: job.adjustments,
+              errorMessage: reason,
+            },
+          }),
+        );
+      });
+
+      await Promise.all(records);
+
+      return {
+        queued,
+        adjusted,
+        failed,
+      };
+    },
+    onSuccess: async () => {
       await queryClient.invalidateQueries({
         queryKey: queryKeys.projectMediaItems(projectId),
       });

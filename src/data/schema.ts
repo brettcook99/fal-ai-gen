@@ -69,6 +69,7 @@ export type KeyFrameData = {
 export type MediaItem = {
   id: string;
   kind: "generated" | "uploaded";
+  batchId?: string;
   endpointId?: string;
   requestId?: string;
   projectId: string;
@@ -83,7 +84,7 @@ export type MediaItem = {
   | {
       kind: "generated";
       endpointId: string;
-      requestId: string;
+      requestId?: string;
       input: Record<string, any>;
       output?: Record<string, any>;
     }

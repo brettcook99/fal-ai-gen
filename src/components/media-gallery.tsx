@@ -37,7 +37,11 @@ import { formatDuration } from "date-fns";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { db } from "@/data/db";
 import { LoadingIcon } from "./ui/icons";
-import { AVAILABLE_ENDPOINTS } from "@/lib/fal";
+import {
+  AVAILABLE_ENDPOINTS,
+  findEndpointById,
+  restoreGenerateDataFromInput,
+} from "@/lib/fal";
 
 type MediaGallerySheetProps = ComponentProps<typeof Sheet> & {
   selectedMediaId: string;
@@ -125,8 +129,12 @@ export function MediaGallerySheet({
     MEDIA_PLACEHOLDER;
   const setSelectedMediaId = useVideoProjectStore((s) => s.setSelectedMediaId);
   const openGenerateDialog = useVideoProjectStore((s) => s.openGenerateDialog);
+  const resetGenerateData = useVideoProjectStore((s) => s.resetGenerateData);
   const setGenerateData = useVideoProjectStore((s) => s.setGenerateData);
   const setEndpointId = useVideoProjectStore((s) => s.setEndpointId);
+  const setSelectedEndpointIds = useVideoProjectStore(
+    (s) => s.setSelectedEndpointIds,
+  );
   const setGenerateMediaType = useVideoProjectStore(
     (s) => s.setGenerateMediaType,
   );
@@ -135,12 +143,15 @@ export function MediaGallerySheet({
   const handleUpscaleDialog = () => {
     setGenerateMediaType("video");
     const video = selectedMedia.output?.video?.url;
+    const endpoint = findEndpointById("fal-ai/topaz/upscale/video");
 
     // video upscale model
     setEndpointId("fal-ai/topaz/upscale/video");
+  setSelectedEndpointIds(["fal-ai/topaz/upscale/video"]);
+    resetGenerateData();
 
     setGenerateData({
-      ...(selectedMedia.input || {}),
+      ...(endpoint?.initialInput || {}),
       video_url: video,
     });
     setSelectedMediaId(null);
@@ -156,20 +167,30 @@ export function MediaGallerySheet({
     );
 
     setEndpointId(endpoint?.endpointId ?? AVAILABLE_ENDPOINTS[0].endpointId);
+    setSelectedEndpointIds([
+      endpoint?.endpointId ?? AVAILABLE_ENDPOINTS[0].endpointId,
+    ]);
+    resetGenerateData();
 
     setGenerateData({
-      ...(selectedMedia.input || {}),
+      ...(endpoint?.initialInput || {}),
+      prompt: selectedMedia.input?.prompt,
       image,
-      duration: undefined,
     });
     setSelectedMediaId(null);
     openGenerateDialog();
   };
 
   const handleVary = () => {
+    const endpoint = findEndpointById(selectedMedia.endpointId);
+
     setGenerateMediaType(selectedMedia.mediaType);
-    setEndpointId(selectedMedia.endpointId as string);
-    setGenerateData(selectedMedia.input || {});
+    setEndpointId(endpoint?.endpointId ?? (selectedMedia.endpointId as string));
+    setSelectedEndpointIds([
+      endpoint?.endpointId ?? (selectedMedia.endpointId as string),
+    ]);
+    resetGenerateData();
+    setGenerateData(restoreGenerateDataFromInput(selectedMedia.input, endpoint));
     setSelectedMediaId(null);
     onGenerate();
   };
@@ -187,6 +208,15 @@ export function MediaGallerySheet({
     [selectedMedia],
   );
   const prompt = selectedMedia?.input?.prompt;
+  const adjustmentDetails = Array.isArray(selectedMedia.metadata?.adjustments)
+    ? selectedMedia.metadata.adjustments.filter(
+        (adjustment): adjustment is string => typeof adjustment === "string",
+      )
+    : [];
+  const failureReason =
+    typeof selectedMedia.metadata?.errorMessage === "string"
+      ? selectedMedia.metadata.errorMessage
+      : null;
 
   const queryClient = useQueryClient();
   const deleteMedia = useMutation({
@@ -329,6 +359,25 @@ export function MediaGallerySheet({
               >
                 <code>{selectedMedia.requestId}</code>
               </MediaPropertyItem>
+              {adjustmentDetails.length > 0 ? (
+                <MediaPropertyItem
+                  label="Model Adjustments"
+                  value={adjustmentDetails.join("\n")}
+                >
+                  <div className="flex flex-col gap-1 whitespace-pre-wrap font-medium text-foreground">
+                    {adjustmentDetails.map((adjustment) => (
+                      <span key={adjustment}>{adjustment}</span>
+                    ))}
+                  </div>
+                </MediaPropertyItem>
+              ) : null}
+              {failureReason ? (
+                <MediaPropertyItem label="Failure Reason" value={failureReason}>
+                  <span className="whitespace-pre-wrap text-rose-700">
+                    {failureReason}
+                  </span>
+                </MediaPropertyItem>
+              ) : null}
             </div>
           </div>
         </SheetPanel>

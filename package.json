@@ -2,14 +2,7 @@
   "name": "fal-video-studio",
   "version": "0.1.0",
   "private": true,
-  "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
-    "lint": "next lint",
-    "format": "biome format --write",
-    "prepare": "husky"
-  },
+  "main": "electron/main.cjs",
   "dependencies": {
     "@fal-ai/client": "^1.2.1",
     "@fal-ai/server-proxy": "^1.1.1",
@@ -56,17 +49,5 @@
     "waveform-path": "^0.0.2",
     "zod": "^3.24.1",
     "zustand": "^5.0.2"
-  },
-  "devDependencies": {
-    "@biomejs/biome": "1.9.4",
-    "@remotion/cli": "^4.0.240",
-    "@types/node": "^20",
-    "@types/react": "^18",
-    "@types/react-dom": "^18",
-    "@types/throttle-debounce": "^5.0.2",
-    "husky": "^9.1.7",
-    "postcss": "^8",
-    "tailwindcss": "^3.4.1",
-    "typescript": "^5"
   }
 }

@@ -1,5 +1,10 @@
 import { useMutation } from "@tanstack/react-query";
 import {
+  createSharePageUrl,
+  isAbsoluteUrl,
+  shareApiUrl,
+} from "@/lib/app-config";
+import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -80,7 +85,7 @@ export function ExportDialog({ onOpenChange, ...props }: ExportDialogProps) {
         throw new Error("No video to share");
       }
       const videoInfo = exportVideo.data;
-      const response = await fetch("/api/share", {
+      const response = await fetch(shareApiUrl, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -105,7 +110,14 @@ export function ExportDialog({ onOpenChange, ...props }: ExportDialogProps) {
 
   const handleOnShare = async () => {
     const { id } = await share.mutateAsync();
-    router.push(`/share/${id}`);
+    const shareUrl = createSharePageUrl(id);
+
+    if (isAbsoluteUrl(shareUrl)) {
+      window.open(shareUrl, "_blank", "noopener,noreferrer");
+      return;
+    }
+
+    router.push(shareUrl);
   };
 
   const actionsDisabled = exportVideo.isPending || share.isPending;

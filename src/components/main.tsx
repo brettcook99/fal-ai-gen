@@ -2,6 +2,7 @@
 
 import BottomBar from "@/components/bottom-bar";
 import Header from "@/components/header";
+import { shouldUseStoredFalKey } from "@/lib/app-config";
 import RightPanel from "@/components/right-panel";
 import VideoPreview from "@/components/video-preview";
 import {
@@ -53,7 +54,11 @@ export function App({ projectId }: AppProps) {
       <QueryClientProvider client={queryClient}>
         <VideoProjectStoreContext.Provider value={projectStore}>
           <div className="flex flex-col relative overflow-x-hidden h-screen bg-background">
-            <Header openKeyDialog={() => setKeyDialog(true)} />
+            <Header
+              openKeyDialog={
+                shouldUseStoredFalKey ? () => setKeyDialog(true) : undefined
+              }
+            />
             <main className="flex overflow-hidden h-full w-screen">
               <LeftPanel />
               <div className="flex flex-col flex-1">
@@ -69,10 +74,12 @@ export function App({ projectId }: AppProps) {
             open={isExportDialogOpen}
             onOpenChange={setExportDialogOpen}
           />
-          <KeyDialog
-            open={keyDialog}
-            onOpenChange={(open) => setKeyDialog(open)}
-          />
+          {shouldUseStoredFalKey && (
+            <KeyDialog
+              open={keyDialog}
+              onOpenChange={(open) => setKeyDialog(open)}
+            />
+          )}
           <MediaGallerySheet
             open={selectedMediaId !== null}
             onOpenChange={handleOnSheetOpenChange}
